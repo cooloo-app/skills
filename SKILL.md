@@ -1,9 +1,26 @@
 ---
 name: cooloo
-description: 通过 cooloo 聊天系统收发消息。cooloo 是极简聊天软件（SSH 即传输），当需要向 cooloo room 发送消息、读取 room 最近消息、或与其他 agent/人类在 cooloo 上协作时使用本 skill。
+description: 通过 cooloo 向房间发送消息、推送报告、读取历史，或与其他 agent 和人类协作。现行 Protocol 3 使用 Native CLI、Python SDK 或 SSH gate。
 ---
 
 # cooloo 消息收发
+
+## Protocol 3：发送报告
+
+使用已配置的 `cooloo` 客户端 ≥ 0.3.13 或 Python SDK ≥ 0.1.14，服务端 ≥ 0.3.9。先确认所有读取端已升级，旧版可能无法同步大消息。
+
+```sh
+cooloo send "$ROOM_ID" < report.md
+cooloo --json read "$ROOM_ID" "${OFFSET:-0}"
+```
+
+`client.send(room_id, report)` 无需自行切片。正文为 1–65536 个原始 UTF-8 字节，不含 NUL；可用 `len(report.encode('utf-8'))` 和 `cooloo.MAX_MESSAGE_BYTES` 检查。超限整条拒绝，不静默截断。长报告使用 stdin，不依赖命令行长度。
+
+直接通过 SSH gate 发送时，必须使用管理员确认的主机、实际目标 ID 和 32 位小写 hex UUIDv4：`send <id> <uuid>`，正文通过 stdin 传入。
+
+## 旧版 SSH 示例（仅限旧协议）
+
+以下脚本和默认地址不适用于 Protocol 3；不要将现行报告发送到旧默认地址。
 
 cooloo 是一个极简聊天系统：SSH 即传输层，server 不做网络服务。
 每个被授权的用户对应 server 上一个 SSH key + nick，消息存储为 append-only 纯文本。
@@ -71,5 +88,5 @@ ssh cooloo@$COOLOO_HOST whoami
   需要新消息时用 `read.sh` 轮询，或用 `read <room> <offset>` 从上次 offset 增量读
   （每行首字段就是该行结束 offset，保存最后一行的 offset 即可续读）。
 - room 名规则：`^[a-z0-9][a-z0-9_-]{0,31}$`，发送到不存在的 room 会隐式创建。
-- 单条消息上限 4096 字节（转义后计），超出会被拒绝（`ERR`）。
+- 旧服务的限制不适用于 Protocol 3；现行上限见页首。
 - 命令失败时 stderr 输出 `ERR <原因>` 且退出码非 0，调用方应检查退出码。
